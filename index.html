@@ -51,6 +51,28 @@ main{padding:14px;max-width:1180px;margin:0 auto;width:100%;min-width:0}
  .nav button{padding:11px 14px}
  main{padding:24px}
 }
+
+/* ===== أشكال القوائم (تحت / فوق / جنب) — بتتغير من 🎨 المظهر ===== */
+html[data-layout=top] .shell{display:block}
+html[data-layout=top] .nav{flex-direction:row;height:auto;border-left:0;border-bottom:1px solid var(--bd);padding:10px 12px;overflow-x:auto;position:sticky;top:0}
+html[data-layout=top] .nav button{padding:9px 15px}
+html[data-layout=top] main{padding:14px}
+html[data-layout=side] .shell{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:start}
+html[data-layout=side] .nav{flex-direction:column;height:100vh;border-bottom:0;border-left:1px solid var(--bd);padding:12px 6px;overflow:auto;top:0}
+html[data-layout=side] .nav button{flex-direction:column;gap:2px;padding:9px 2px;font-size:11px;white-space:normal;text-align:center;justify-content:center}
+@media(min-width:900px){
+ html[data-layout=side] .shell{grid-template-columns:240px minmax(0,1fr)}
+ html[data-layout=side] .nav{padding:16px 12px}
+ html[data-layout=side] .nav button{flex-direction:row;gap:7px;padding:11px 14px;font-size:15px;white-space:nowrap;text-align:start;justify-content:flex-start}
+ html[data-layout=side] main{padding:24px}
+}
+html[data-layout=bottom] .shell{display:block;padding-bottom:78px}
+html[data-layout=bottom] .nav{position:fixed;bottom:0;top:auto;left:0;right:0;height:auto;flex-direction:row;border-bottom:0;border-left:0;border-top:1px solid var(--bd);padding:6px 6px max(6px,env(safe-area-inset-bottom));gap:4px;z-index:40;box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+html[data-layout=bottom] .nav button{flex:1 0 64px;flex-direction:column;gap:1px;padding:6px 4px;font-size:11px;border:0;border-radius:11px;background:transparent;justify-content:center}
+html[data-layout=bottom] .nav button.on{background:var(--p);color:#fff;box-shadow:none}
+html[data-layout=bottom] main{padding:14px}
+html[data-layout=bottom] .nav .chip,html[data-layout=side] .nav .chip{padding:0 6px;font-size:10px;line-height:16px;margin:0}
+html[data-layout=bottom] #toast{bottom:90px}
 /* cards */
 .card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:16px;margin-bottom:14px;min-width:0}
 .card h2{font-size:16px;margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -689,13 +711,13 @@ function loadFont(f) {
   const l = document.createElement('link'); l.id = id; l.rel = 'stylesheet';
   l.href = 'https://fonts.googleapis.com/css2?family=' + f.replace(/ /g, '+') + ':wght@400;700;800&display=swap'; document.head.appendChild(l);
 }
-const prefs = () => Object.assign({pal: 0, font: 'Cairo', theme: 'light'}, LS.get('mx_prefs', {}));
+const prefs = () => Object.assign({pal: 0, font: 'Cairo', theme: 'light', layout: 'auto'}, LS.get('mx_prefs', {}));
 function applyPrefs() {
   const p = prefs(), pal = PALETTES[p.pal] || PALETTES[0], st = document.documentElement.style;
   st.setProperty('--p', pal.c[0]); st.setProperty('--p2', pal.c[1]); st.setProperty('--acc', pal.c[2]); st.setProperty('--soft', pal.c[3]);
   st.setProperty('--font', `'${p.font}'`); loadFont(p.font);
   let th = p.theme; if (th === 'auto') th = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  document.documentElement.dataset.theme = th;
+  document.documentElement.dataset.theme = th; document.documentElement.dataset.layout = p.layout;
   const mt = $('meta[name=theme-color]'); if (mt) mt.content = pal.c[0];
 }
 function setPref(k, v) { const p = prefs(); p[k] = v; LS.set('mx_prefs', p); applyPrefs(); A.appearance(); }
@@ -1734,6 +1756,7 @@ A.appearance = () => {
   const p = prefs(); FONTS.forEach(loadFont);
   modal('🎨 المظهر', `<div class="sec-t" style="margin-top:0">الألوان</div><div class="pals">${PALETTES.map((x, i) => `<button type="button" class="pal ${p.pal === i ? 'on' : ''}" onclick="setPref('pal',${i})"><div class="sws">${x.c.map(c => `<i style="background:${c}"></i>`).join('')}</div>${x.name}</button>`).join('')}</div>
   <div class="sec-t">نوع الخط</div><div class="fonts">${FONTS.map(f => `<button type="button" class="fontb ${p.font === f ? 'on' : ''}" style="font-family:'${f}'" onclick="setPref('font','${f}')">${f} — مشغل التطريز ١٢٣</button>`).join('')}</div>
+  <div class="sec-t">شكل القوائم</div><div class="seg big">${[['auto', '🔄 تلقائي'], ['side', '◧ جنب'], ['top', '⬒ فوق'], ['bottom', '⬓ تحت']].map(([k, t]) => `<button type="button" class="${p.layout === k ? 'on' : ''}" onclick="setPref('layout','${k}')">${t}</button>`).join('')}</div>
   <div class="sec-t">الوضع</div><div class="seg big"><button type="button" class="${p.theme === 'light' ? 'on' : ''}" onclick="setPref('theme','light')">☀️ نهاري</button><button type="button" class="${p.theme === 'dark' ? 'on' : ''}" onclick="setPref('theme','dark')">🌙 ليلي</button><button type="button" class="${p.theme === 'auto' ? 'on' : ''}" onclick="setPref('theme','auto')">🔄 تلقائي</button></div><p class="hint" style="margin-top:10px">الاختيارات دي بتتحفظ على الجهاز ده.</p>`);
 };
 A.about = () => {
