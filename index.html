@@ -326,6 +326,11 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? (k in MEM ? MEM[k] : d) : JSON.parse(v); } catch (e) { return k in MEM ? MEM[k] : d; } },
   set(k, v) { MEM[k] = v; try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
+/* تذكرني: لو مش متعلّم، الدخول يخلص بقفل المتصفح */
+const Remember = {
+  set(on) { LS.set('mx_remember', on ? 1 : 0); try { sessionStorage.setItem('mx_alive', '1'); } catch (e) {} },
+  expired() { if (LS.get('mx_remember', 1) !== 0) return false; try { return !sessionStorage.getItem('mx_alive'); } catch (e) { return false; } }
+};
 /* =================== قاعدة البيانات =================== */
 const COLS = ['members','machines','jobs','workTypes','maint','attendance','bonusRules','bonuses','deductions','withdrawals','payrolls','expenses','clients','settlements','materials','moves','receipts','ratings','settings'];
 const emptyData = () => { const d = {}; COLS.forEach(c => d[c] = {}); return d; };
@@ -813,7 +818,7 @@ function header(extra = '') {
 }
 function vAuth() {
   const sup = DB.realMode === 'supabase';
-  const login = `<form onsubmit="A.login(event)">${inp('u', 'رقم الموبايل', {type: 'tel', req: true, mic: false, extra: 'autocomplete="username"'})}${inp('p', 'كلمة السر', {type: 'password', req: true, extra: 'autocomplete="current-password"'})}<button class="btn" style="width:100%;margin-top:4px">دخول</button><button type="button" class="link" style="margin-top:8px" onclick="A.forgot()">نسيت كلمة السر؟</button></form>`;
+  const login = `<form onsubmit="A.login(event)">${inp('u', 'رقم الموبايل', {type: 'tel', req: true, mic: false, extra: 'autocomplete="username"'})}${inp('p', 'كلمة السر', {type: 'password', req: true, extra: 'autocomplete="current-password"'})}<label style="display:flex;gap:8px;align-items:center;margin:4px 0 10px;cursor:pointer"><input type="checkbox" name="remember" value="1" checked style="width:auto"> <span>تذكرني (ما يطلبش كلمة السر كل مرة)</span></label><button class="btn" style="width:100%;margin-top:4px">دخول</button><button type="button" class="link" style="margin-top:8px" onclick="A.forgot()">نسيت كلمة السر؟</button></form>`;
   const signup = `<form onsubmit="A.signup(event)">${inp('name', 'الاسم بالكامل', {req: true})}${inp('phone', 'رقم الموبايل (هيبقى اسم الدخول)', {type: 'tel', req: true})}${inp('p', 'كلمة السر (6 على الأقل)', {type: 'password', req: true, extra: 'autocomplete="new-password" minlength="6"'})}${inp('email', 'الإيميل (اختياري — لاسترجاع كلمة السر لو نسيتها)', {type: 'email', mic: false, extra: 'autocomplete="email" dir="ltr"'})}<p class="hint">الدخول بيفضل برقم الموبايل، والإيميل بيتستخدم لاسترجاع كلمة السر بس. حسابك هيتفعل بعد موافقة المدير.</p><button class="btn" style="width:100%">إرسال طلب التسجيل</button></form>`;
   return `<div class="auth"><div class="authcard"><div class="logo">🧵</div><h1>${CONFIG.APP_NAME}</h1><p class="mu">${S.authTab === 'in' ? 'سجّل دخولك' : 'طلب حساب جديد'}</p>
   <div class="seg big" style="margin-bottom:14px"><button class="${S.authTab === 'in' ? 'on' : ''}" onclick="S.authTab='in';render()">دخول</button><button class="${S.authTab === 'up' ? 'on' : ''}" onclick="S.authTab='up';render()">حساب جديد</button></div>
@@ -1239,7 +1244,7 @@ const toEmail = phone => phone + '@' + CONFIG.EMAIL_DOMAIN;
 A.login = async e => {
   e.preventDefault(); const o = formObj(e.target); const u = toEn(o.u).replace(/\s/g, ''), p = o.p;
   if (u === '1' && p === '1') { startDemo(); render(); return; }
-  const phone = digits(u);
+  const phone = digits(u), remember = !!o.remember;
   try {
     if (DB.realMode === 'supabase') {
       const {data, error} = await DB.sb.auth.signInWithPassword({email: toEmail(phone), password: p});
@@ -1252,6 +1257,7 @@ A.login = async e => {
       if (!m || m.pwHash !== await sha(p)) return toast('رقم الموبايل أو كلمة السر غلط', 'bad');
       S.user = m; LS.set('mx_session', m.id);
     }
+    if (S.user) Remember.set(remember);
     S.tab = 'home'; render();
   } catch (err) { toast(err.message, 'bad'); }
 };
@@ -1292,6 +1298,7 @@ A.signup = async e => {
     S.user = m; await DB.put('members', m);
     if (DB.realMode !== 'supabase') LS.set('mx_session', id);
     if (first && !DB.get('settings', 'main')) await DB.put('settings', {id: 'main', workshopName: CONFIG.APP_NAME, shiftStart: '09:00', radius: 40, warnPct: 90, maintCount: 3});
+    Remember.set(true);
     toast(first ? 'تم إنشاء حساب المدير ✅' : 'تم إرسال طلبك للمدير ✅'); render();
   } catch (err) { toast(err.message, 'bad'); }
 };
@@ -1840,7 +1847,8 @@ async function boot() {
     try { await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'); DB.sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY); DB.realMode = DB.mode = 'supabase'; DB.sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') setTimeout(() => A.newPassword(), 300); }); }
     catch (e) { toast(e.message, 'bad'); }
   }
-  const ses = LS.get('mx_session', null);
+  let ses = LS.get('mx_session', null);
+  if (ses !== 'demo' && Remember.expired()) { ses = null; LS.set('mx_session', null); if (DB.sb) { try { await DB.sb.auth.signOut(); } catch (e) {} } }
   try {
     if (ses === 'demo') startDemo();
     else if (DB.realMode === 'supabase') { const {data: {session}} = await DB.sb.auth.getSession(); if (session) { await DB.load(); S.user = DB.get('members', session.user.id) || null; } }
